@@ -16,6 +16,8 @@ namespace YouTubeDownloader
         internal const string ProgressMarker = "PROGRESS:";
         internal const string PostprocessMarker = "PROCESS:";
         internal const string FileMarker = "FILE:";
+        internal const string CoverMarker = "COVER:";
+        internal const string DetailsMarker = "DETAILS:";
 
         private readonly string toolsDirectory;
 
@@ -38,8 +40,11 @@ namespace YouTubeDownloader
                 "--retries", "3", "--newline", "--progress", "--progress-delta", "0.3",
                 "--js-runtimes", "deno:" + Path.Combine(toolsDirectory, "deno.exe"),
                 "--ffmpeg-location", toolsDirectory,
+                "--write-thumbnail",
                 "--no-simulate", "--print", "before_dl:" + TitleMarker + "%(title)s",
                 "--print", "after_move:" + FileMarker + "%(filepath)s",
+                "--print", "after_move:" + CoverMarker + "%(thumbnails.-1.filepath|)s",
+                "--print", "after_move:" + DetailsMarker + "%(.{channel,uploader,uploader_id,upload_date,release_date,description})j",
                 "--progress-template", "download:" + ProgressMarker +
                     "%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
                 "--progress-template", "postprocess:" + PostprocessMarker + "%(progress.postprocessor)s",

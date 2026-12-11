@@ -8,6 +8,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+
 namespace YouTubeDownloader
 {
     internal static class Program
@@ -55,13 +57,15 @@ namespace YouTubeDownloader
         private readonly Button updateButton = MakeButton("更新 yt-dlp");
         private readonly LinkLabel detailsLink = new LinkLabel();
         private readonly Label statusTitle = MakeLabel("等待下载", Ink);
-        private readonly Label statusDetail = MakeLabel("", Muted);
+        private readonly Label statusDetail = MakeLabel("封面和简介会与媒体文件保存在同一文件夹。", Muted);
         private readonly ProgressBar progress = new ProgressBar();
         private readonly StringBuilder log = new StringBuilder();
         private Process activeProcess;
         private bool cancelling;
         private bool closeWhenFinished;
         private string savedFile;
+        private string coverFile;
+        private string metadataJson;
         private string lastError;
 
         internal MainWindow(string initialUrl)
@@ -272,6 +276,8 @@ namespace YouTubeDownloader
             cancelling = false;
             lastError = null;
             savedFile = null;
+            coverFile = null;
+            metadataJson = null;
             log.Clear();
             detailsLink.Enabled = false;
             SetBusy(true);
@@ -281,7 +287,7 @@ namespace YouTubeDownloader
             {
                 int code = await Downloader.RunAsync(process, new Progress<string>(ReadLine));
                 if (!updating && code == 0 && File.Exists(savedFile))
-                    SetStatus("下载完成", Path.GetFileName(savedFile), 100);
+                    FinishDownload();
                 else if (cancelling)
                     SetStatus("已取消", "", 0);
                 else if (updating && code == 0)
@@ -303,12 +309,42 @@ namespace YouTubeDownloader
             }
         }
 
+        private void FinishDownload()
+        {
+            var cover = string.IsNullOrEmpty(coverFile) ? null : new FileInfo(coverFile);
+            bool hasCover = cover != null && cover.Exists && cover.Length > 0;
+            AppendLog(hasCover ? "封面 " + coverFile : "未取得封面，可重新下载以重试。");
+
+            string descriptionPath = Path.ChangeExtension(savedFile, ".txt");
+            try
+            {
+                VideoDescription.Save(descriptionPath, metadataJson);
+                AppendLog("简介 " + descriptionPath);
+            }
+            catch (Exception error)
+            {
+                AppendLog("简介保存失败：" + error.Message);
+                SetStatus(hasCover ? "媒体和封面已保存" : "媒体已保存", "简介保存失败。请查看详情。", 100);
+                return;
+            }
+
+            SetStatus(hasCover ? "下载完成 · 已保存封面和简介" : "媒体和简介已保存 · 缺少封面", Path.GetFileName(savedFile), 100);
+        }
+
         private void ReadLine(string line)
         {
             if (line.StartsWith(Downloader.FileMarker, StringComparison.Ordinal))
             {
                 savedFile = line.Substring(Downloader.FileMarker.Length);
                 AppendLog("已保存 " + savedFile);
+            }
+            else if (line.StartsWith(Downloader.CoverMarker, StringComparison.Ordinal))
+            {
+                coverFile = line.Substring(Downloader.CoverMarker.Length);
+            }
+            else if (line.StartsWith(Downloader.DetailsMarker, StringComparison.Ordinal))
+            {
+                metadataJson = line.Substring(Downloader.DetailsMarker.Length);
             }
             else if (line.StartsWith(Downloader.TitleMarker, StringComparison.Ordinal))
             {
