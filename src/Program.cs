@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.1.0")]
 
 namespace YouTubeDownloader
 {
@@ -57,7 +57,7 @@ namespace YouTubeDownloader
         private readonly Button updateButton = MakeButton("更新 yt-dlp");
         private readonly LinkLabel detailsLink = new LinkLabel();
         private readonly Label statusTitle = MakeLabel("等待下载", Ink);
-        private readonly Label statusDetail = MakeLabel("封面和简介会与媒体文件保存在同一文件夹。", Muted);
+        private readonly Label statusDetail = MakeLabel("PNG 或 JPG 封面和 TXT 简介会保存在媒体文件旁。", Muted);
         private readonly ProgressBar progress = new ProgressBar();
         private readonly StringBuilder log = new StringBuilder();
         private Process activeProcess;
@@ -287,7 +287,7 @@ namespace YouTubeDownloader
             {
                 int code = await Downloader.RunAsync(process, new Progress<string>(ReadLine));
                 if (!updating && code == 0 && File.Exists(savedFile))
-                    FinishDownload();
+                    await FinishDownloadAsync();
                 else if (cancelling)
                     SetStatus("已取消", "", 0);
                 else if (updating && code == 0)
@@ -309,11 +309,21 @@ namespace YouTubeDownloader
             }
         }
 
-        private void FinishDownload()
+        private async Task FinishDownloadAsync()
         {
-            var cover = string.IsNullOrEmpty(coverFile) ? null : new FileInfo(coverFile);
-            bool hasCover = cover != null && cover.Exists && cover.Length > 0;
-            AppendLog(hasCover ? "封面 " + coverFile : "未取得封面，可重新下载以重试。");
+            cancelButton.Enabled = false;
+            SetStatus("正在保存封面和简介", Path.GetFileName(savedFile), null);
+            bool hasCover = false;
+            try
+            {
+                coverFile = await downloader.SaveCoverAsync(savedFile, coverFile);
+                hasCover = coverFile != null;
+                AppendLog(hasCover ? "封面 " + coverFile : "未取得封面，可重新下载以重试。");
+            }
+            catch (Exception error)
+            {
+                AppendLog("封面保存失败：" + error.Message);
+            }
 
             string descriptionPath = Path.ChangeExtension(savedFile, ".txt");
             try

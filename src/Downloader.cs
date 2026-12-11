@@ -79,6 +79,11 @@ namespace YouTubeDownloader
             return CreateProcess(new[] { "--update" });
         }
 
+        internal Task<string> SaveCoverAsync(string mediaPath, string sourcePath)
+        {
+            return Task.Run(() => CoverImage.Save(mediaPath, sourcePath, Path.Combine(toolsDirectory, "ffmpeg.exe")));
+        }
+
         private Process CreateProcess(IEnumerable<string> args)
         {
             var commonArgs = new[] {
